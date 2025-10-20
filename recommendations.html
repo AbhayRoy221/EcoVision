@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Driven Action Recommendations</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>🌦️ PCCOE Weather AI - Live Action Recommendations</h1>
+    </header>
+
+    <main>
+        <div class="sidebar">
+            <!-- Add metadata display -->
+            <div id="metadata" style="background: #e3f2fd; padding: 10px; border-radius: 8px; margin-bottom: 15px;">
+                <p><strong>🕒 Last Updated:</strong> <span id="timestamp">Loading...</span></p>
+                <p><strong>📡 Data Source:</strong> <span id="source">Loading...</span></p>
+                <p><strong>📍 Location:</strong> <span id="location">Loading...</span></p>
+            </div>
+
+            <section class="forecast">
+                <h2>📊 Live Forecast Summary</h2>
+                <ul id="forecast-data">
+                    <li>🔄 Loading live forecast data...</li>
+                </ul>
+            </section>
+
+            <section class="actions">
+                <h2>🚨 AI Recommended Actions</h2>
+                <ul id="recommendations-list">
+                    <li>🔄 Generating AI recommendations...</li>
+                </ul>
+            </section>
+
+            <div class="feature-buttons">
+                <button onclick="window.location.href='/'" class="btn-back">⬅ Back to Main Dashboard</button>
+                <button onclick="loadRecommendations()" class="feature-btn">🔄 Refresh Live Data</button>
+            </div>
+        </div>
+
+        <div id="map">
+            <div style="display: flex; justify-content: center; align-items: center; height: 100%; background: #f0f0f0;">
+                <div style="text-align: center; padding: 20px;">
+                    <h3>🌍 Live Risk Assessment</h3>
+                    <p>Real-time weather risk visualization</p>
+                    <div id="risk-levels" style="background: white; padding: 20px; border-radius: 10px; margin: 20px;">
+                        <h4>📍 Current Risk Levels</h4>
+                        <p>🔄 Analyzing live data...</p>
+                    </div>
+                    <div id="location-info" style="background: #fff3cd; padding: 10px; border-radius: 8px; margin-top: 10px;">
+                        <small>📍 <strong>Analysis Area:</strong> <span id="area-details">Pune Region</span></small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Function to load recommendations from backend
+        function loadRecommendations() {
+            console.log('🔄 Fetching LIVE recommendations from backend...');
+            
+            // Show loading state
+            document.getElementById('forecast-data').innerHTML = '<li>🔄 Loading live forecast data...</li>';
+            document.getElementById('recommendations-list').innerHTML = '<li>🔄 Generating AI recommendations...</li>';
+            document.getElementById('risk-levels').innerHTML = '<h4>📍 Current Risk Levels</h4><p>🔄 Analyzing live data...</p>';
+            
+            // Get location from URL parameters or use default
+            const urlParams = new URLSearchParams(window.location.search);
+            const lat = urlParams.get('lat');
+            const lon = urlParams.get('lon');
+            const bbox = urlParams.get('bbox');
+            
+            // Build API URL with location parameters
+            let apiUrl = '/api/recommendations';
+            const params = [];
+            if (lat) params.push(`lat=${lat}`);
+            if (lon) params.push(`lon=${lon}`);
+            if (bbox) params.push(`bbox=${bbox}`);
+            
+            if (params.length > 0) {
+                apiUrl += '?' + params.join('&');
+            }
+            
+            console.log(`📍 Fetching data for: ${apiUrl}`);
+            
+            fetch(apiUrl)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not ok: ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('✅ Live data received:', data);
+                    
+                    // Update metadata
+                    document.getElementById('timestamp').textContent = data.metadata.timestamp;
+                    document.getElementById('source').textContent = data.metadata.source;
+                    document.getElementById('location').textContent = data.metadata.location;
+                    
+                    // Update area details
+                    if (data.metadata.area_analysis && data.metadata.area_analysis.coordinates) {
+                        const coords = data.metadata.area_analysis.coordinates;
+                        document.getElementById('area-details').textContent = 
+                            `Lat: ${coords.lat.toFixed(4)}, Lon: ${coords.lon.toFixed(4)}`;
+                    } else {
+                        document.getElementById('area-details').textContent = 'Pune Regional Analysis';
+                    }
+                    
+                    // Update forecast data
+                    const forecastList = document.getElementById('forecast-data');
+                    forecastList.innerHTML = `
+                        <li><strong>🌧️ Rainfall:</strong> ${data.forecast.rainfall} mm</li>
+                        <li><strong>🌡️ Max Temperature:</strong> ${data.forecast.tmax} °C</li>
+                        <li><strong>💨 Air Quality Index:</strong> ${data.forecast.AQI}</li>
+                    `;
+                    
+                    // Update recommendations
+                    const recommendationsList = document.getElementById('recommendations-list');
+                    recommendationsList.innerHTML = '';
+                    data.recommendations.forEach(rec => {
+                        const li = document.createElement('li');
+                        li.className = 'recommendation-item';
+                        li.textContent = rec;
+                        recommendationsList.appendChild(li);
+                    });
+                    
+                    // Update risk levels based on live data
+                    updateRiskLevels(data.forecast);
+                    
+                    console.log('✅ Live recommendations updated successfully');
+                })
+                .catch(error => {
+                    console.error('❌ Error fetching live recommendations:', error);
+                    const forecastList = document.getElementById('forecast-data');
+                    forecastList.innerHTML = '<li style="color: red;">❌ Error loading live forecast data</li>';
+                    
+                    const recommendationsList = document.getElementById('recommendations-list');
+                    recommendationsList.innerHTML = '<li style="color: red;">❌ Error loading AI recommendations</li>';
+                });
+        }
+
+        // Function to update risk levels based on forecast data
+        function updateRiskLevels(forecast) {
+            const riskDiv = document.getElementById('risk-levels');
+            let riskHTML = '<h4>📍 Live Risk Assessment</h4>';
+            
+            // Rainfall risk
+            if (forecast.rainfall > 200) {
+                riskHTML += '<p>🔴 <strong>Severe Flood Risk</strong> - Immediate action required</p>';
+            } else if (forecast.rainfall > 150) {
+                riskHTML += '<p>🟠 <strong>High Flood Risk</strong> - Prepare emergency measures</p>';
+            } else if (forecast.rainfall > 100) {
+                riskHTML += '<p>🟡 <strong>Moderate Flood Risk</strong> - Monitor drainage systems</p>';
+            } else if (forecast.rainfall > 50) {
+                riskHTML += '<p>🟢 <strong>Low Flood Risk</strong> - Normal conditions</p>';
+            } else {
+                riskHTML += '<p>⚪ <strong>Minimal Flood Risk</strong> - Water conservation advised</p>';
+            }
+            
+            // Temperature risk
+            if (forecast.tmax > 40) {
+                riskHTML += '<p>🔴 <strong>Extreme Heat Risk</strong> - Health emergency likely</p>';
+            } else if (forecast.tmax > 38) {
+                riskHTML += '<p>🟠 <strong>Severe Heat Risk</strong> - Limit outdoor activities</p>';
+            } else if (forecast.tmax > 35) {
+                riskHTML += '<p>🟡 <strong>High Temperature Alert</strong> - Stay hydrated</p>';
+            } else if (forecast.tmax < 10) {
+                riskHTML += '<p>🔵 <strong>Cold Risk</strong> - Protect vulnerable populations</p>';
+            } else {
+                riskHTML += '<p>🟢 <strong>Normal Temperature</strong> - Comfortable conditions</p>';
+            }
+            
+            // Air Quality risk
+            if (forecast.AQI > 300) {
+                riskHTML += '<p>🔴 <strong>Hazardous Air Quality</strong> - Avoid all outdoor activities</p>';
+            } else if (forecast.AQI > 200) {
+                riskHTML += '<p>🟠 <strong>Very Unhealthy AQI</strong> - Sensitive groups stay indoors</p>';
+            } else if (forecast.AQI > 150) {
+                riskHTML += '<p>🟡 <strong>Unhealthy AQI</strong> - Limit prolonged exposure</p>';
+            } else if (forecast.AQI > 100) {
+                riskHTML += '<p>🟢 <strong>Moderate AQI</strong> - Acceptable for most</p>';
+            } else {
+                riskHTML += '<p>💚 <strong>Good Air Quality</strong> - Ideal conditions</p>';
+            }
+            
+            riskDiv.innerHTML = riskHTML;
+        }
+
+        // Load recommendations when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🚀 Page loaded, fetching LIVE recommendations...');
+            loadRecommendations();
+            
+            // Auto-refresh every 2 minutes
+            setInterval(loadRecommendations, 120000);
+        });
+    </script>
+</body>
+</html>

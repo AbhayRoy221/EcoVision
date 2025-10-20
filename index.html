@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoVision - Climate Resilience Platform</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <header>
+        <h1>EcoVision: Mula-Mutha River Analysis</h1>
+    </header>
+    <main>
+        <div class="sidebar">
+            <h2>Environmental Data</h2>
+            <div id="data-panel">
+                <p>Loading data...</p>
+            </div>
+            <div class="feature">
+                <h2>🌱 Sandbox Mode</h2>
+                <div class="slider-control">
+                    <label for="trees-slider">Add Trees: <span id="trees-value">100</span></label>
+                    <input type="range" id="trees-slider" min="0" max="1000" value="100">
+                </div>
+                <div class="slider-control">
+                    <label for="solar-slider">Add Solar Panels (sqm): <span id="solar-value">50</span></label>
+                    <input type="range" id="solar-slider" min="0" max="500" value="50">
+                </div>
+                <button id="simulate-btn">Run Simulation</button>
+                <div id="simulation-result"></div>
+            </div>
+            <div class="feature">
+                <h2>🔮 Future Forecast</h2>
+                <div class="input-control">
+                    <label for="year-input">Enter Year:</label>
+                    <input type="number" id="year-input" value="2050" placeholder="e.g., 2050">
+                </div>
+                <button id="forecast-btn">Get Prediction</button>
+                <div id="forecast-result"></div>
+            </div>
+            <div class="feature">
+                <h2>🌊 Stress Test</h2>
+                <div class="slider-control">
+                    <label for="rain-slider">Simulate Daily Rainfall (mm): <span id="rain-value">50</span></label>
+                    <input type="range" id="rain-slider" min="0" max="250" value="50">
+                </div>
+                <button id="stress-test-btn">Run Test</button>
+                <button id="compare-test-btn" style="margin-top: 10px; background-color: #5cb85c;">Compare with
+                    Interventions</button>
+                <div id="stress-test-result"></div>
+            </div>
+            <div class="feature">
+                <h2>⏳ Then, Now, Next</h2>
+                <p>See the environmental changes over time.</p>
+                <button id="timelapse-btn">Start Timelapse</button>
+            </div>
+            <!-- AI Recommendations Section -->
+            <div class="feature">
+                <h2>🧠 AI Action Recommendations</h2>
+                <div class="feature-buttons">
+                    <button onclick="openRecommendationsWithLocation()" class="feature-btn">
+                        📋 Get Detailed Recommendations
+                    </button>
+                    <button onclick="fetchRecommendations()" class="feature-btn">
+                        ⚡ Quick AI Analysis
+                    </button>
+                </div>
+                <div id="api-recommendations" class="api-results" style="display: none;"></div>
+            </div>
+        </div>
+        <div id="recommendations" class="recommendations-box"></div>
+        <div id="map"></div>
+    </main>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <!-- EcoBot Chat Widget -->
+    <div id="eco-bot-widget" style="position: fixed; bottom: 20px; right: 20px; z-index: 1000;">
+        <!-- Chat Button -->
+        <div id="eco-bot-button" style="width: 60px; height: 60px; background: linear-gradient(135deg, #000000, #2cb88e);; 
+                border-radius: 50%; display: flex; align-items: center; justify-content: center; 
+                cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.2); transition: all 0.3s ease;"
+            onclick="toggleEcoBot()">
+            <span style="color: white; font-size: 24px;">🌿</span>
+        </div>
+
+        <!-- Chat Window -->
+        <div id="eco-bot-window" style="width: 350px; height: 500px; background: white; border-radius: 15px; 
+                box-shadow: 0 10px 30px rgba(0,0,0,0.3); position: absolute; bottom: 70px; 
+                right: 0; display: none; flex-direction: column; overflow: hidden;">
+
+            <!-- Header -->
+            <div style="background: linear-gradient(135deg, #28a745, #20c997); color: white; 
+                    padding: 15px; text-align: center;">
+                <h4 style="margin: 0;">🌿 EcoBot Assistant</h4>
+                <small>Ask me about climate data</small>
+            </div>
+
+            <!-- Chat Messages -->
+            <div id="eco-bot-messages" style="flex: 1; padding: 15px; overflow-y: auto; background: #f8f9fa;">
+                <!-- Quick Questions -->
+                <div style="padding: 10px; background: #e9f7ef; border-radius: 10px; margin: 10px;">
+                    <small><strong>Quick questions:</strong></small>
+                    <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px;">
+                        <button onclick="askQuickQuestion('What does AQI mean?')" style="background: white; border: 1px solid #28a745; color: #28a745; 
+                       padding: 5px 10px; border-radius: 15px; font-size: 0.8em; cursor: pointer;">
+                            What is AQI?
+                        </button>
+                        <button onclick="askQuickQuestion('How is flood risk calculated?')" style="background: white; border: 1px solid #28a745; color: #28a745; 
+                       padding: 5px 10px; border-radius: 15px; font-size: 0.8em; cursor: pointer;">
+                            Flood risk?
+                        </button>
+                        <button onclick="askQuickQuestion('Give me eco tips')" style="background: white; border: 1px solid #28a745; color: #28a745; 
+                       padding: 5px 10px; border-radius: 15px; font-size: 0.8em; cursor: pointer;">
+                            Eco tips
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Welcome Message -->
+                <div class="bot-message" style="margin-bottom: 15px;">
+                    <div style="background: white; padding: 10px 15px; border-radius: 15px; 
+                            border-top-left-radius: 5px; max-width: 80%; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+                        <strong>🌿 EcoBot:</strong> Hello! I'm your climate assistant. Ask me about AQI, rainfall,
+                        temperature, or get eco-friendly tips!
+                    </div>
+                    <small style="color: #666; font-size: 0.8em; margin-left: 10px;">Just now</small>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div style="padding: 15px; border-top: 1px solid #eee; background: white;">
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="eco-bot-input" placeholder="Ask about weather data..."
+                        style="flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; outline: none;"
+                        onkeypress="handleEcoBotKeypress(event)">
+                    <button onclick="sendEcoBotMessage()" style="background: #28a745; color: white; border: none; 
+                               border-radius: 20px; padding: 10px 15px; cursor: pointer;">
+                        Send
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

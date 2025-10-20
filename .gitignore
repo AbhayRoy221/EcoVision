@@ -1,0 +1,12 @@
+# Python virtual environment
+venv/
+
+# Secret files
+config.py
+.env
+
+# Python cache files
+__pycache__/
+*.pyc
+
+data_download/*.nc
