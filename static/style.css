@@ -170,7 +170,13 @@ button:hover {
     box-shadow: 0 0 15px rgba(0,0,0,0.3);
     margin-bottom: 10px;
 }
+.leaflet-left .leaflet-control {
+    margin-left: 50px;
+}
 
+.leaflet-top .leaflet-control {
+    margin-top: 19px;
+}
 .timelapse-view h3 {
     font-size: 18px;
     font-weight: bold;
@@ -340,4 +346,76 @@ h1 {
         width: 100%;
         margin: 5px 0;
     }
+}
+
+
+
+/* --- New Feature Card Styles --- */
+
+.feature-list {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.feature-card {
+    display: flex;
+    align-items: center;
+    padding: 15px;
+    background-color: #f8f9fa;
+    border-radius: 12px;
+    text-decoration: none;
+    color: #333;
+    border: 2px solid transparent;
+    transition: all 0.2s ease-in-out;
+    cursor: pointer;
+}
+
+.feature-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    border-color: #d1d8fc;
+}
+
+.feature-card.active {
+    border-color: #5f7df6; /* Active border color */
+    box-shadow: 0 4px 20px rgba(95, 125, 246, 0.2);
+    background-color: white;
+}
+
+.feature-icon {
+    flex-shrink: 0;
+    width: 50px;
+    height: 50px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 15px;
+}
+
+.feature-icon i {
+    color: white;
+    font-size: 22px;
+}
+
+.feature-text h3 {
+    margin: 0;
+    font-size: 1.1em;
+    font-weight: 600;
+    color: #2c3e50;
+}
+
+.feature-text p {
+    margin: 0;
+    font-size: 0.9em;
+    color: #6c757d;
+}
+
+/* For showing/hiding feature controls */
+.feature-controls {
+    margin-top: 25px;
+    border-top: 1px solid #eee;
+    padding-top: 20px;
 }
