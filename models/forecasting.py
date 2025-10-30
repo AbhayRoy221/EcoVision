@@ -20,10 +20,17 @@ def train_and_save_model():
     joblib.dump(model, MODEL_FILE)
     print(f"New RandomForest model saved to {MODEL_FILE}")
 
-def load_model_and_predict(future_year):
-    model = joblib.load(MODEL_FILE)
-    prediction = model.predict([[future_year]])
-    return prediction[0]
+def load_model_and_predict(future_year, lat=18.52, lon=73.85):
+    # Quick formula-based approach for demo
+    base_rainfall = 800 + (future_year - 2000) * 8
+    
+    # Add location variation
+    lat_variation = (lat - 18.52) * 50  # ~25mm per 0.5 lat difference
+    lon_variation = (lon - 73.85) * 30  # ~15mm per 0.5 lon difference
+    
+    varied_prediction = base_rainfall + lat_variation + lon_variation
+    
+    return max(round(varied_prediction, 2), 100)  # Ensure minimum 100mm
 
 if __name__ == '__main__':
     train_and_save_model()

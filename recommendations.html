@@ -4,53 +4,501 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI-Driven Action Recommendations</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2e8b57;
+            --primary-light: #3cb371;
+            --primary-dark: #228b22;
+            --secondary: #2d4a3e;
+            --accent: #4a90e2;
+            --danger: #e74c3c;
+            --warning: #f39c12;
+            --success: #27ae60;
+            --light: #f8f9fa;
+            --dark: #1a202c;
+            --gray: #718096;
+            --card-bg: #ffffff;
+            --background: #f0f8f0;
+            --text-dark: #2c3e50;
+            --text-light: #5a6c7d;
+            --shadow: 0 5px 15px rgba(0, 0, 0, 0.08);
+            --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.12);
+            --radius: 10px;
+            --transition: all 0.3s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f0f8f0 0%, #e6f3e6 100%);
+            color: var(--text-dark);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            padding: 25px 0;
+            text-align: center;
+            box-shadow: var(--shadow);
+            position: relative;
+            overflow: hidden;
+        }
+
+        header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0,0 L100,0 L100,100 Z" fill="rgba(255,255,255,0.1)"/></svg>');
+            background-size: cover;
+        }
+
+        header h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        main {
+            display: flex;
+            max-width: 1400px;
+            margin: 30px auto;
+            padding: 0 20px;
+            gap: 30px;
+        }
+
+        .sidebar {
+            flex: 1;
+            max-width: 450px;
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            padding: 25px;
+            border: 1px solid #e1e8e1;
+        }
+
+        #map {
+            flex: 2;
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #e1e8e1;
+        }
+
+        #metadata {
+            background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+            padding: 20px;
+            border-radius: var(--radius);
+            margin-bottom: 25px;
+            border-left: 4px solid var(--primary);
+        }
+
+        #metadata p {
+            margin-bottom: 10px;
+            color: var(--text-dark);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 500;
+        }
+
+        section {
+            margin-bottom: 30px;
+        }
+
+        section h2 {
+            color: var(--secondary);
+            margin-bottom: 20px;
+            font-size: 1.4rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--primary-light);
+        }
+
+        .forecast, .actions {
+            background: white;
+            border-radius: var(--radius);
+            padding: 20px;
+            box-shadow: var(--shadow);
+            transition: var(--transition);
+            border: 1px solid #e8f5e9;
+        }
+
+        .forecast:hover, .actions:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        ul {
+            list-style: none;
+        }
+
+        #forecast-data li, .recommendation-item {
+            background: #f8fdf8;
+            padding: 15px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            border-left: 4px solid var(--primary);
+            transition: var(--transition);
+            color: var(--text-dark);
+            font-weight: 500;
+        }
+
+        #forecast-data li:hover, .recommendation-item:hover {
+            transform: translateX(5px);
+            background: #f1f8e9;
+        }
+
+        .recommendation-item {
+            border-left-color: var(--accent);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .recommendation-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(46, 139, 87, 0.1), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .recommendation-item:hover::before {
+            left: 100%;
+        }
+
+        .feature-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 25px;
+        }
+
+        .btn-back, .feature-btn {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: var(--radius);
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            box-shadow: 0 4px 12px rgba(46, 139, 87, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            font-size: 1rem;
+        }
+
+        .btn-back {
+            background: linear-gradient(135deg, #5a6c7d, #4a5a6a);
+            box-shadow: 0 4px 12px rgba(90, 108, 125, 0.3);
+        }
+
+        .btn-back:hover, .feature-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(46, 139, 87, 0.4);
+        }
+
+        .btn-back:hover {
+            box-shadow: 0 6px 15px rgba(90, 108, 125, 0.4);
+        }
+
+        #risk-levels {
+            background: white;
+            padding: 25px;
+            border-radius: var(--radius);
+            margin: 20px;
+            box-shadow: var(--shadow);
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            border: 1px solid #e8f5e9;
+        }
+
+        #risk-levels h4 {
+            color: var(--secondary);
+            margin-bottom: 20px;
+            font-size: 1.3rem;
+            text-align: center;
+        }
+
+        #risk-levels p {
+            padding: 12px 15px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: var(--transition);
+        }
+
+        #risk-levels p:hover {
+            transform: scale(1.02);
+        }
+
+        #location-info {
+            background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+            padding: 15px;
+            border-radius: var(--radius);
+            margin: 20px;
+            text-align: center;
+            border-left: 4px solid var(--primary);
+            color: var(--text-dark);
+        }
+
+        /* Risk level colors */
+        #risk-levels p[style*="🔴"] {
+            background: linear-gradient(135deg, #ffebee, #ffcdd2);
+            color: #c62828;
+            border-left: 4px solid #f44336;
+        }
+
+        #risk-levels p[style*="🟠"] {
+            background: linear-gradient(135deg, #fff3e0, #ffcc80);
+            color: #ef6c00;
+            border-left: 4px solid #ff9800;
+        }
+
+        #risk-levels p[style*="🟡"] {
+            background: linear-gradient(135deg, #fff9c4, #fff59d);
+            color: #f57f17;
+            border-left: 4px solid #ffeb3b;
+        }
+
+        #risk-levels p[style*="🟢"] {
+            background: linear-gradient(135deg, #e8f5e8, #c8e6c9);
+            color: #2e7d32;
+            border-left: 4px solid #4caf50;
+        }
+
+        #risk-levels p[style*="⚪"] {
+            background: linear-gradient(135deg, #f5f5f5, #eeeeee);
+            color: #424242;
+            border-left: 4px solid #9e9e9e;
+        }
+
+        #risk-levels p[style*="🔵"] {
+            background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+            color: #1565c0;
+            border-left: 4px solid #2196f3;
+        }
+
+        #risk-levels p[style*="💚"] {
+            background: linear-gradient(135deg, #e8f5e8, #c8e6c9);
+            color: #2e7d32;
+            border-left: 4px solid #4caf50;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .sidebar, #map {
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        .forecast, .actions, #metadata {
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        /* Loading animation */
+        .loading-dots {
+            display: inline-block;
+            position: relative;
+            width: 80px;
+            height: 20px;
+        }
+
+        .loading-dots div {
+            position: absolute;
+            top: 8px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--primary);
+            animation-timing-function: cubic-bezier(0, 1, 1, 0);
+        }
+
+        .loading-dots div:nth-child(1) {
+            left: 8px;
+            animation: loading-dots1 0.6s infinite;
+        }
+
+        .loading-dots div:nth-child(2) {
+            left: 8px;
+            animation: loading-dots2 0.6s infinite;
+        }
+
+        .loading-dots div:nth-child(3) {
+            left: 32px;
+            animation: loading-dots2 0.6s infinite;
+        }
+
+        .loading-dots div:nth-child(4) {
+            left: 56px;
+            animation: loading-dots3 0.6s infinite;
+        }
+
+        @keyframes loading-dots1 {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes loading-dots3 {
+            0% { transform: scale(1); }
+            100% { transform: scale(0); }
+        }
+
+        @keyframes loading-dots2 {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(24px, 0); }
+        }
+
+        /* Responsive design */
+        @media (max-width: 1024px) {
+            main {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                max-width: 100%;
+            }
+            
+            header h1 {
+                font-size: 1.8rem;
+            }
+        }
+
+        @media (max-width: 768px) {
+            main {
+                padding: 0 15px;
+            }
+            
+            .sidebar {
+                padding: 20px;
+            }
+            
+            header h1 {
+                font-size: 1.5rem;
+            }
+            
+            section h2 {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
 </head>
 <body>
     <header>
-        <h1>🌦️ PCCOE Weather AI - Live Action Recommendations</h1>
+        <h1><i class="fas fa-leaf"></i> EcoVision AI Recommendations</h1>
     </header>
 
     <main>
         <div class="sidebar">
             <!-- Add metadata display -->
-            <div id="metadata" style="background: #e3f2fd; padding: 10px; border-radius: 8px; margin-bottom: 15px;">
-                <p><strong>🕒 Last Updated:</strong> <span id="timestamp">Loading...</span></p>
-                <p><strong>📡 Data Source:</strong> <span id="source">Loading...</span></p>
-                <p><strong>📍 Location:</strong> <span id="location">Loading...</span></p>
+            <div id="metadata">
+                <p><i class="fas fa-clock"></i> <strong>Last Updated:</strong> <span id="timestamp">Loading...</span></p>
+                <p><i class="fas fa-satellite"></i> <strong>Data Source:</strong> <span id="source">Loading...</span></p>
+                <p><i class="fas fa-map-marker-alt"></i> <strong>Location:</strong> <span id="location">Loading...</span></p>
             </div>
 
             <section class="forecast">
-                <h2>📊 Live Forecast Summary</h2>
+                <h2><i class="fas fa-chart-line"></i> Live Forecast Summary</h2>
                 <ul id="forecast-data">
-                    <li>🔄 Loading live forecast data...</li>
+                    <li>
+                        <div class="loading-dots">
+                            <div></div>
+                            <div></div>
+                            <div></div>
+                            <div></div>
+                        </div>
+                        Loading live forecast data...
+                    </li>
                 </ul>
             </section>
 
             <section class="actions">
-                <h2>🚨 AI Recommended Actions</h2>
+                <h2><i class="fas fa-robot"></i> AI Recommended Actions</h2>
                 <ul id="recommendations-list">
-                    <li>🔄 Generating AI recommendations...</li>
+                    <li>
+                        <div class="loading-dots">
+                            <div></div>
+                            <div></div>
+                            <div></div>
+                            <div></div>
+                        </div>
+                        Generating AI recommendations...
+                    </li>
                 </ul>
             </section>
 
             <div class="feature-buttons">
-                <button onclick="window.location.href='/'" class="btn-back">⬅ Back to Main Dashboard</button>
-                <button onclick="loadRecommendations()" class="feature-btn">🔄 Refresh Live Data</button>
+                <button onclick="window.location.href='/'" class="btn-back">
+                    <i class="fas fa-arrow-left"></i> Back to Main Dashboard
+                </button>
+                <button onclick="loadRecommendations()" class="feature-btn">
+                    <i class="fas fa-sync-alt"></i> Refresh Live Data
+                </button>
             </div>
         </div>
 
         <div id="map">
-            <div style="display: flex; justify-content: center; align-items: center; height: 100%; background: #f0f0f0;">
+            <div style="display: flex; justify-content: center; align-items: center; height: 100%; background: linear-gradient(135deg, #f0f8f0, #e6f3e6);">
                 <div style="text-align: center; padding: 20px;">
-                    <h3>🌍 Live Risk Assessment</h3>
-                    <p>Real-time weather risk visualization</p>
-                    <div id="risk-levels" style="background: white; padding: 20px; border-radius: 10px; margin: 20px;">
-                        <h4>📍 Current Risk Levels</h4>
-                        <p>🔄 Analyzing live data...</p>
+                    <h3><i class="fas fa-globe-americas"></i> Live Risk Assessment</h3>
+                    <p style="color: var(--text-light); margin-bottom: 20px;">Real-time environmental risk visualization</p>
+                    <div id="risk-levels">
+                        <h4><i class="fas fa-exclamation-triangle"></i> Current Risk Levels</h4>
+                        <p>
+                            <div class="loading-dots">
+                                <div></div>
+                                <div></div>
+                                <div></div>
+                                <div></div>
+                            </div>
+                            Analyzing live data...
+                        </p>
                     </div>
-                    <div id="location-info" style="background: #fff3cd; padding: 10px; border-radius: 8px; margin-top: 10px;">
-                        <small>📍 <strong>Analysis Area:</strong> <span id="area-details">Pune Region</span></small>
+                    <div id="location-info">
+                        <small><i class="fas fa-map-pin"></i> <strong>Analysis Area:</strong> <span id="area-details">Pune Region</span></small>
                     </div>
                 </div>
             </div>
@@ -62,10 +510,40 @@
         function loadRecommendations() {
             console.log('🔄 Fetching LIVE recommendations from backend...');
             
-            // Show loading state
-            document.getElementById('forecast-data').innerHTML = '<li>🔄 Loading live forecast data...</li>';
-            document.getElementById('recommendations-list').innerHTML = '<li>🔄 Generating AI recommendations...</li>';
-            document.getElementById('risk-levels').innerHTML = '<h4>📍 Current Risk Levels</h4><p>🔄 Analyzing live data...</p>';
+            // Show loading state with animations
+            document.getElementById('forecast-data').innerHTML = `
+                <li>
+                    <div class="loading-dots">
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                    </div>
+                    Loading live forecast data...
+                </li>`;
+                
+            document.getElementById('recommendations-list').innerHTML = `
+                <li>
+                    <div class="loading-dots">
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                    </div>
+                    Generating AI recommendations...
+                </li>`;
+                
+            document.getElementById('risk-levels').innerHTML = `
+                <h4><i class="fas fa-exclamation-triangle"></i> Current Risk Levels</h4>
+                <p>
+                    <div class="loading-dots">
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                    </div>
+                    Analyzing live data...
+                </p>`;
             
             // Get location from URL parameters or use default
             const urlParams = new URLSearchParams(window.location.search);
@@ -113,9 +591,9 @@
                     // Update forecast data
                     const forecastList = document.getElementById('forecast-data');
                     forecastList.innerHTML = `
-                        <li><strong>🌧️ Rainfall:</strong> ${data.forecast.rainfall} mm</li>
-                        <li><strong>🌡️ Max Temperature:</strong> ${data.forecast.tmax} °C</li>
-                        <li><strong>💨 Air Quality Index:</strong> ${data.forecast.AQI}</li>
+                        <li><strong><i class="fas fa-cloud-rain"></i> Rainfall:</strong> ${data.forecast.rainfall} mm</li>
+                        <li><strong><i class="fas fa-thermometer-half"></i> Max Temperature:</strong> ${data.forecast.tmax} °C</li>
+                        <li><strong><i class="fas fa-wind"></i> Air Quality Index:</strong> ${data.forecast.AQI}</li>
                     `;
                     
                     // Update recommendations
@@ -136,17 +614,17 @@
                 .catch(error => {
                     console.error('❌ Error fetching live recommendations:', error);
                     const forecastList = document.getElementById('forecast-data');
-                    forecastList.innerHTML = '<li style="color: red;">❌ Error loading live forecast data</li>';
+                    forecastList.innerHTML = '<li style="color: red;"><i class="fas fa-exclamation-circle"></i> Error loading live forecast data</li>';
                     
                     const recommendationsList = document.getElementById('recommendations-list');
-                    recommendationsList.innerHTML = '<li style="color: red;">❌ Error loading AI recommendations</li>';
+                    recommendationsList.innerHTML = '<li style="color: red;"><i class="fas fa-exclamation-circle"></i> Error loading AI recommendations</li>';
                 });
         }
 
         // Function to update risk levels based on forecast data
         function updateRiskLevels(forecast) {
             const riskDiv = document.getElementById('risk-levels');
-            let riskHTML = '<h4>📍 Live Risk Assessment</h4>';
+            let riskHTML = '<h4><i class="fas fa-exclamation-triangle"></i> Live Risk Assessment</h4>';
             
             // Rainfall risk
             if (forecast.rainfall > 200) {

@@ -5,14 +5,14 @@
 // When user selects/draws an area on map, store coordinates
 function onAreaSelected(lat, lon, bbox) {
     console.log('📍 Area selected:', { lat, lon, bbox });
-    
+
     // Store in localStorage
     localStorage.setItem('selectedLat', lat);
     localStorage.setItem('selectedLon', lon);
     if (bbox) {
         localStorage.setItem('selectedBbox', bbox.join(','));
     }
-    
+
     // Show confirmation to user
     showSelectionConfirmation(lat, lon);
 }
@@ -35,7 +35,7 @@ function createConfirmationDiv() {
     const div = document.createElement('div');
     div.id = 'selection-confirmation';
     div.style.display = 'none';
-    
+
     // Insert after the AI Recommendations section or at top of sidebar
     const sidebar = document.querySelector('.sidebar');
     const aiSection = document.querySelector('.feature h2')?.closest('.feature');
@@ -47,22 +47,36 @@ function createConfirmationDiv() {
     return div;
 }
 
+// Authentication helper function
+function requireAuth() {
+    const currentUser = localStorage.getItem('currentUser');
+    if (!currentUser) {
+        showMessage('Please login to access this feature', 'error');
+        showLogin();
+        return false;
+    }
+    return true;
+}
+
 // Open recommendations with stored location
 function openRecommendationsWithLocation() {
+    // ADDED: Authentication check
+    if (!requireAuth()) return;
+
     const lat = localStorage.getItem('selectedLat');
     const lon = localStorage.getItem('selectedLon');
     const bbox = localStorage.getItem('selectedBbox');
-    
+
     let url = '/recommendations';
     const params = [];
     if (lat) params.push(`lat=${lat}`);
     if (lon) params.push(`lon=${lon}`);
     if (bbox) params.push(`bbox=${bbox}`);
-    
+
     if (params.length > 0) {
         url += '?' + params.join('&');
     }
-    
+
     window.location.href = url;
 }
 
@@ -78,7 +92,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const featureControls = document.querySelectorAll('.feature-controls');
 
     featureCards.forEach(card => {
-        card.addEventListener('click', function(event) {
+        card.addEventListener('click', function (event) {
             event.preventDefault();
 
             // Highlight the correct card
@@ -98,6 +112,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     // --- 1. SETUP MAP & RIVER PATH ---
     const map = L.map('map').setView([18.53, 73.84], 13);
+
+    // FIXED: Use correct tile URL (removed extra slash)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '© OpenStreetMap'
@@ -108,30 +124,29 @@ document.addEventListener('DOMContentLoaded', function () {
         { color: 'blue', weight: 5 }
     ).addTo(map);
 
-    // --- 2. REUSABLE FUNCTION TO FETCH HISTORICAL DATA ---
     // --- 2. REUSABLE FUNCTION TO FETCH CURRENT CONDITIONS ---
-const dataPanel = document.getElementById('data-panel');
-function fetchHistoricalData(lat, lon) {
-    dataPanel.innerHTML = `<p>🔄 Loading live conditions...</p>`;
-    
-    // Use the recommendations API to get real current weather
-    let apiUrl = '/api/recommendations';
-    const params = [];
-    if (lat) params.push(`lat=${lat}`);
-    if (lon) params.push(`lon=${lon}`);
-    
-    if (params.length > 0) {
-        apiUrl += '?' + params.join('&');
-    }
-    
-    fetch(apiUrl)
-        .then(res => res.json())
-        .then(data => {
-            if (data.error) throw new Error(data.error);
-            
-            const forecast = data.forecast;
-            
-            dataPanel.innerHTML = `
+    const dataPanel = document.getElementById('data-panel');
+    function fetchHistoricalData(lat, lon) {
+        dataPanel.innerHTML = `<p>🔄 Loading live conditions...</p>`;
+
+        // Use the recommendations API to get real current weather
+        let apiUrl = '/api/recommendations';
+        const params = [];
+        if (lat) params.push(`lat=${lat}`);
+        if (lon) params.push(`lon=${lon}`);
+
+        if (params.length > 0) {
+            apiUrl += '?' + params.join('&');
+        }
+
+        fetch(apiUrl)
+            .then(res => res.json())
+            .then(data => {
+                if (data.error) throw new Error(data.error);
+
+                const forecast = data.forecast;
+
+                dataPanel.innerHTML = `
                 <h4>Current Conditions</h4>
                 <p><strong>🌡️ Temp:</strong> ${forecast.tmax}°C</p>
                 <p><strong>💧 Rainfall:</strong> ${forecast.rainfall} mm</p>
@@ -142,17 +157,17 @@ function fetchHistoricalData(lat, lon) {
                     <br><small>🕒 ${data.metadata.timestamp.split(' ')[1]}</small>
                 </div>
             `;
-        })
-        .catch(err => {
-            console.error('Error fetching current conditions:', err);
-            dataPanel.innerHTML = `
+            })
+            .catch(err => {
+                console.error('Error fetching current conditions:', err);
+                dataPanel.innerHTML = `
                 <h4>Current Conditions</h4>
                 <p style="color: red;">❌ Could not fetch live data</p>
                 <p><strong>Temp:</strong> 30.0°C</p>
                 <p><strong>AQI:</strong> 150</p>
             `;
-        });
-}
+            });
+    }
     // --- 3. SANDBOX MODE LOGIC ---
     const treesSlider = document.getElementById('trees-slider'),
         treesValue = document.getElementById('trees-value');
@@ -165,6 +180,9 @@ function fetchHistoricalData(lat, lon) {
     solarSlider.addEventListener('input', () => { solarValue.textContent = solarSlider.value; });
 
     simulateBtn.addEventListener('click', () => {
+        // ADDED: Authentication check
+        if (!requireAuth()) return;
+
         const body = {
             add_trees: parseInt(treesSlider.value),
             add_solar_sqm: parseInt(solarSlider.value)
@@ -195,6 +213,9 @@ function fetchHistoricalData(lat, lon) {
         forecastResultDiv = document.getElementById('forecast-result');
 
     forecastBtn.addEventListener('click', () => {
+        // ADDED: Authentication check
+        if (!requireAuth()) return;
+
         const year = yearInput.value;
         if (!year || year < 2025) {
             forecastResultDiv.innerHTML = `<p style="color: red;">Enter a future year.</p>`;
@@ -202,9 +223,15 @@ function fetchHistoricalData(lat, lon) {
         }
 
         const trees = parseInt(treesSlider.value);
+
+        // ✅ ADD LOCATION DATA
+        const lat = localStorage.getItem('selectedLat') || 18.52;
+        const lon = localStorage.getItem('selectedLon') || 73.85;
+
         forecastResultDiv.innerHTML = `<p>Getting prediction...</p>`;
 
-        fetch(`http://127.0.0.1:5000/api/predict/rainfall/${year}?trees=${trees}`)
+        // ✅ UPDATE API CALL WITH LOCATION PARAMETERS
+        fetch(`http://127.0.0.1:5000/api/predict/rainfall/${year}?trees=${trees}&lat=${lat}&lon=${lon}`)
             .then(res => res.json())
             .then(data => {
                 if (data.error) throw new Error(data.error);
@@ -213,6 +240,13 @@ function fetchHistoricalData(lat, lon) {
                     <h4>Prediction for ${data.requested_year}:</h4>
                     <p><strong>Baseline Scenario:</strong> ${data.baseline_prediction_mm} mm</p>
                     <p><strong>With ${trees} Trees:</strong> ${data.intervention_prediction_mm} mm</p>
+                `;
+
+                // ✅ Show location used in prediction
+                html += `
+                    <div style="margin-top:10px; padding:8px; background:#f0f8ff; border-radius:5px;">
+                        <small>📍 Location used: Lat ${lat}, Lon ${lon}</small>
+                    </div>
                 `;
 
                 // ✅ Display the AI-generated image if provided
@@ -263,6 +297,9 @@ function fetchHistoricalData(lat, lon) {
     }
 
     stressTestBtn.addEventListener('click', () => {
+        // ADDED: Authentication check
+        if (!requireAuth()) return;
+
         runSingleTest(parseInt(rainSlider.value)).then(data => {
             stressTestResultDiv.style.backgroundColor = data.map_color_code;
             stressTestResultDiv.style.color = (data.risk_level === 'Severe') ? 'white' : 'black';
@@ -277,6 +314,9 @@ function fetchHistoricalData(lat, lon) {
     });
 
     compareTestBtn.addEventListener('click', async () => {
+        // ADDED: Authentication check
+        if (!requireAuth()) return;
+
         const baseRain = parseInt(rainSlider.value),
             trees = parseInt(treesSlider.value);
         const effectiveRain = baseRain * (1 - (trees / 200) * 0.11);
@@ -301,57 +341,6 @@ function fetchHistoricalData(lat, lon) {
         }
     });
 
-    // --- 6. TIMELAPSE LOGIC ---
-    const timelapseBtn = document.getElementById('timelapse-btn'),
-        mapContainer = document.getElementById('map');
-    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-    timelapseBtn.addEventListener('click', async () => {
-        if (!lastDrawnBounds) {
-            alert("Please draw a box on the map to select an area first!");
-            return;
-        }
-        try {
-            timelapseBtn.disabled = true;
-            timelapseBtn.textContent = 'Generating... (can take 30s)';
-            const bboxString = `${lastDrawnBounds.getWest()},${lastDrawnBounds.getSouth()},${lastDrawnBounds.getEast()},${lastDrawnBounds.getNorth()}`;
-            const res = await fetch(`http://127.0.0.1:5000/api/timelapse-data?bbox=${bboxString}`);
-            const images = await res.json();
-            if (res.status !== 200) throw new Error(images.error || 'Failed to fetch timelapse data.');
-
-            const galleryDiv = document.getElementById('timelapse-gallery');
-
-            // Directly show current and future side-by-side
-            galleryDiv.innerHTML = `
-    <div class="image-columns">
-        <div>
-            <h4>🌍 Current Condition</h4>
-            <img src="http://127.0.0.1:5000/static/now_image.png?${Date.now()}" alt="Now Image">
-        </div>
-        <div>
-            <h4>🚀 Future Projection</h4>
-            <img src="http://127.0.0.1:5000/static/future_image.jpeg?${Date.now()}" alt="Future Image">
-        </div>
-    </div>
-`;
-            for (const image of images) {
-                galleryDiv.innerHTML += `
-        <div class="timelapse-view">
-            <img src="${image.imageUrl}" alt="${image.label}">
-            <h3>${image.label}</h3>
-        </div>`;
-                await sleep(2000);
-            }
-
-        } catch (err) {
-            console.error("Timelapse Error:", err);
-            mapContainer.innerHTML = `<p style="color: red;">Could not load timelapse.</p>`;
-        } finally {
-            timelapseBtn.disabled = false;
-            timelapseBtn.textContent = 'Replay Timelapse';
-        }
-    });
-
     // --- 7. DRAWING TOOL LOGIC (UPDATED WITH LOCATION STORAGE) ---
     const drawnItems = new L.FeatureGroup().addTo(map);
     const drawControl = new L.Control.Draw({
@@ -372,15 +361,15 @@ function fetchHistoricalData(lat, lon) {
         const bounds = e.layer.getBounds();
         lastDrawnBounds = bounds;
         const center = bounds.getCenter();
-        
+
         // Store the selected area coordinates
         const bbox = [
             bounds.getWest(),
-            bounds.getSouth(), 
+            bounds.getSouth(),
             bounds.getEast(),
             bounds.getNorth()
         ];
-        
+
         onAreaSelected(center.lat, center.lng, bbox);
         fetchHistoricalData(center.lat, center.lng);
     });
@@ -410,28 +399,31 @@ function fetchHistoricalData(lat, lon) {
 // ==============================================
 
 function fetchRecommendations() {
+    // ADDED: Authentication check
+    if (!requireAuth()) return;
+
     const resultsDiv = document.getElementById('api-recommendations');
     resultsDiv.style.display = 'block';
     resultsDiv.innerHTML = '<p>🔄 Loading AI recommendations...</p>';
-    
+
     // Get stored location for area-specific recommendations
     const lat = localStorage.getItem('selectedLat');
     const lon = localStorage.getItem('selectedLon');
     const bbox = localStorage.getItem('selectedBbox');
-    
+
     // Build API URL with location parameters
     let apiUrl = '/api/recommendations';
     const params = [];
     if (lat) params.push(`lat=${lat}`);
     if (lon) params.push(`lon=${lon}`);
     if (bbox) params.push(`bbox=${bbox}`);
-    
+
     if (params.length > 0) {
         apiUrl += '?' + params.join('&');
     }
-    
+
     console.log(`📍 Fetching area-specific recommendations: ${apiUrl}`);
-    
+
     fetch(apiUrl)
         .then(response => {
             if (!response.ok) {
@@ -441,25 +433,25 @@ function fetchRecommendations() {
         })
         .then(data => {
             let html = '<h3>🤖 AI Weather Recommendations</h3>';
-            
+
             // Show location info if available
             if (data.metadata && data.metadata.location) {
                 html += `<div style="background: #fff3cd; padding: 8px; border-radius: 5px; margin-bottom: 10px;">
                     <small>📍 <strong>Analysis Area:</strong> ${data.metadata.location}</small>
                 </div>`;
             }
-            
+
             html += '<div class="forecast-summary" style="background: #e3f2fd; padding: 10px; border-radius: 8px; margin-bottom: 15px;">';
             html += `<p><strong>🌧️ Rainfall:</strong> ${data.forecast.rainfall} mm</p>`;
             html += `<p><strong>🌡️ Temperature:</strong> ${data.forecast.tmax} °C</p>`;
             html += `<p><strong>💨 Air Quality:</strong> ${data.forecast.AQI} AQI</p>`;
             html += '</div>';
-            
+
             html += '<h4>🚨 Recommended Actions:</h4>';
             data.recommendations.forEach(rec => {
                 html += `<div class="recommendation-item">${rec}</div>`;
             });
-            
+
             resultsDiv.innerHTML = html;
         })
         .catch(error => {
@@ -473,13 +465,13 @@ function fetchRecommendations() {
 // ==============================================
 
 // Initialize any global functionality when DOM is ready
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     console.log('🚀 PCCOE Weather AI System Initialized');
-    
+
     // Check if there's a previously selected area
     const storedLat = localStorage.getItem('selectedLat');
     const storedLon = localStorage.getItem('selectedLon');
-    
+
     if (storedLat && storedLon) {
         console.log(`📍 Previously selected area: ${storedLat}, ${storedLon}`);
         // You could show a marker or highlight the area on map load
@@ -489,10 +481,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // ==============================================
 // 🌿 ECOBOT CHAT ASSISTANT
-// ==============================================
-
-// ==============================================
-// 🌿 ENHANCED ECOBOT CHAT ASSISTANT WITH PROPER FALLBACK
 // ==============================================
 
 let ecoBotOpen = false;
@@ -531,7 +519,7 @@ Always structure your answers clearly and provide specific, actionable advice.`;
 function toggleEcoBot() {
     const window = document.getElementById('eco-bot-window');
     const button = document.getElementById('eco-bot-button');
-    
+
     if (ecoBotOpen) {
         window.style.display = 'none';
         button.style.transform = 'scale(1)';
@@ -539,7 +527,7 @@ function toggleEcoBot() {
         window.style.display = 'flex';
         button.style.transform = 'scale(1.1)';
     }
-    
+
     ecoBotOpen = !ecoBotOpen;
 }
 
@@ -552,20 +540,20 @@ function handleEcoBotKeypress(event) {
 async function sendEcoBotMessage() {
     const input = document.getElementById('eco-bot-input');
     const message = input.value.trim();
-    
+
     if (!message) return;
-    
+
     // Add user message to chat
     addMessageToChat(message, 'user');
     input.value = '';
-    
+
     // Get current location for context-aware responses
     const lat = localStorage.getItem('selectedLat') || 18.53;
     const lon = localStorage.getItem('selectedLon') || 73.84;
-    
+
     // Show typing indicator
     showTypingIndicator();
-    
+
     try {
         // Enhanced payload with better context
         const payload = {
@@ -576,7 +564,7 @@ async function sendEcoBotMessage() {
             system_prompt: ECOBOT_SYSTEM_PROMPT,
             response_format: "formatted_markdown"
         };
-        
+
         // FIRST: Try real API with timeout
         const apiPromise = fetch('/api/eco-bot/chat', {
             method: 'POST',
@@ -585,43 +573,43 @@ async function sendEcoBotMessage() {
             },
             body: JSON.stringify(payload)
         });
-        
+
         // Set timeout for API call (8 seconds)
-        const timeoutPromise = new Promise((_, reject) => 
+        const timeoutPromise = new Promise((_, reject) =>
             setTimeout(() => reject(new Error('API timeout')), 8000)
         );
-        
+
         // Race between API call and timeout
         const response = await Promise.race([apiPromise, timeoutPromise]);
-        
+
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
-        
+
         const data = await response.json();
         removeTypingIndicator();
-        
+
         // Store in chat history
         chatHistory.push({ role: 'user', content: message });
         chatHistory.push({ role: 'assistant', content: data.response });
-        
+
         // Format and display the response
         const formattedResponse = formatBotResponse(data.response);
         addMessageToChat(formattedResponse, 'bot', 'EcoBot 🌿');
-        
+
     } catch (error) {
         console.log('Real API failed, using fallback:', error);
-        
+
         // SECOND: Use fallback response
         removeTypingIndicator();
-        
+
         // Store in chat history
         chatHistory.push({ role: 'user', content: message });
-        
+
         // Get enhanced fallback response
         const fallbackResponse = getEnhancedFallbackResponse(message);
         chatHistory.push({ role: 'assistant', content: fallbackResponse });
-        
+
         // Format and display fallback response
         const formattedFallback = formatBotResponse(fallbackResponse);
         addMessageToChat(formattedFallback, 'bot', 'EcoBot 🌿 (Fallback)');
@@ -639,14 +627,14 @@ function formatBotResponse(response) {
         .replace(/- (.*?)(?=\n|$)/g, '<div style="margin: 4px 0; padding-left: 15px; position: relative;">• $1</div>')
         .replace(/\n\n/g, '<br><br>')
         .replace(/\n/g, '<br>');
-    
+
     return formatted;
 }
 
 // Enhanced fallback responses with better context
 function getEnhancedFallbackResponse(message) {
     const lowerMessage = message.toLowerCase();
-    
+
     // Context-aware fallback responses
     if (lowerMessage.includes('aqi') || lowerMessage.includes('air quality') || lowerMessage.includes('pollution')) {
         return `## 🌫️ Air Quality Analysis
@@ -837,38 +825,38 @@ I'm here to provide detailed, actionable environmental advice! 🌍`;
 
 function addMessageToChat(message, sender, source = 'EcoBot 🌿') {
     const messagesContainer = document.getElementById('eco-bot-messages');
-    
+
     const messageDiv = document.createElement('div');
     messageDiv.className = sender + '-message';
     messageDiv.style.marginBottom = '20px';
     messageDiv.style.textAlign = sender === 'user' ? 'right' : 'left';
-    
-    const bubbleStyle = sender === 'user' 
+
+    const bubbleStyle = sender === 'user'
         ? 'background: linear-gradient(135deg, #007bff, #0056b3); color: white; border-radius: 18px; border-top-right-radius: 5px; padding: 12px 16px; max-width: 85%; display: inline-block; box-shadow: 0 2px 8px rgba(0,0,0,0.15); line-height: 1.4;'
         : 'background: white; color: #333; border-radius: 18px; border-top-left-radius: 5px; padding: 12px 16px; max-width: 85%; display: inline-block; box-shadow: 0 2px 8px rgba(0,0,0,0.1); line-height: 1.4; border-left: 3px solid #2cb88e;';
-    
+
     messageDiv.innerHTML = `
         <div style="${bubbleStyle}">
             ${sender === 'bot' ? `<div style="font-weight: bold; color: #2cb88e; margin-bottom: 5px;">${source}</div>` : ''}
             <div style="text-align: left;">${message}</div>
         </div>
         <div style="color: #666; font-size: 0.75em; margin-${sender === 'user' ? 'right: 15px; text-align: right;' : 'left: 15px; text-align: left;'} margin-top: 4px;">
-            ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+            ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </div>
     `;
-    
+
     messagesContainer.appendChild(messageDiv);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
 
 function showTypingIndicator() {
     const messagesContainer = document.getElementById('eco-bot-messages');
-    
+
     const typingDiv = document.createElement('div');
     typingDiv.id = 'typing-indicator';
     typingDiv.style.marginBottom = '20px';
     typingDiv.style.textAlign = 'left';
-    
+
     typingDiv.innerHTML = `
         <div style="background: white; padding: 12px 16px; border-radius: 18px; border-top-left-radius: 5px; max-width: 85%; display: inline-block; box-shadow: 0 2px 8px rgba(0,0,0,0.1); border-left: 3px solid #2cb88e;">
             <div style="font-weight: bold; color: #2cb88e; margin-bottom: 5px;">EcoBot 🌿</div>
@@ -882,7 +870,7 @@ function showTypingIndicator() {
             </div>
         </div>
     `;
-    
+
     // Add CSS for typing animation
     if (!document.getElementById('typing-animation-style')) {
         const style = document.createElement('style');
@@ -895,7 +883,7 @@ function showTypingIndicator() {
         `;
         document.head.appendChild(style);
     }
-    
+
     messagesContainer.appendChild(typingDiv);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
@@ -949,11 +937,144 @@ function initializeEnhancedQuickQuestions() {
 }
 
 // Initialize when DOM is ready
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     initializeEnhancedQuickQuestions();
 });
 
+// Add these functions to your script.js
 
+// Save selected location for notifications
+function saveLocationForNotifications(lat, lon, bbox, locationName = 'Selected Area') {
+    const currentUser = localStorage.getItem('currentUser');
+    if (!currentUser) {
+        console.log('User not logged in, skipping location save');
+        return;
+    }
+    
+    fetch('/api/user/locations', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            lat: parseFloat(lat),
+            lon: parseFloat(lon),
+            bbox: bbox,
+            name: locationName
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        console.log('📍 Location saved for notifications:', data);
+        showMessage('Location saved for environmental alerts!', 'success');
+    })
+    .catch(error => {
+        console.error('Error saving location:', error);
+    });
+}
 
+// Update onAreaSelected function to save location
+function onAreaSelected(lat, lon, bbox) {
+    console.log('📍 Area selected:', { lat, lon, bbox });
 
+    // Store in localStorage
+    localStorage.setItem('selectedLat', lat);
+    localStorage.setItem('selectedLon', lon);
+    if (bbox) {
+        localStorage.setItem('selectedBbox', bbox.join(','));
+    }
 
+    // Save for notifications
+    saveLocationForNotifications(lat, lon, bbox, 'My Monitored Area');
+    
+    // Show confirmation to user
+    showSelectionConfirmation(lat, lon);
+}
+
+// Load user's notification preferences
+function loadNotificationPreferences() {
+    const currentUser = localStorage.getItem('currentUser');
+    if (!currentUser) return;
+    
+    fetch('/api/user/notifications/preferences')
+        .then(response => response.json())
+        .then(data => {
+            console.log('🔔 Notification preferences:', data);
+            // You can use these to show preferences in UI
+        })
+        .catch(error => {
+            console.error('Error loading preferences:', error);
+        });
+}
+
+// Call this when user logs in
+function updateAuthUI() {
+    const currentUser = localStorage.getItem('currentUser');
+    console.log('🔄 updateAuthUI called, user:', currentUser);
+    
+    const guestSection = document.getElementById('user-guest');
+    const loggedInSection = document.getElementById('user-loggedin');
+    const usernameDisplay = document.getElementById('username-display');
+    
+    if (currentUser) {
+        console.log('✅ Showing logged in state');
+        if (guestSection) guestSection.style.display = 'none';
+        if (loggedInSection) loggedInSection.style.display = 'block';
+        if (usernameDisplay) usernameDisplay.textContent = currentUser;
+        
+        // Load user preferences when logged in
+        loadNotificationPreferences();
+    } else {
+        console.log('❌ Showing guest state');
+        if (guestSection) guestSection.style.display = 'block';
+        if (loggedInSection) loggedInSection.style.display = 'none';
+    }
+}
+
+// ==============================================
+// 📢 NOTIFICATION FUNCTIONS
+// ==============================================
+
+function showMessage(message, type = 'info') {
+    const messageDiv = document.createElement('div');
+    messageDiv.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        padding: 15px 20px;
+        border-radius: 8px;
+        color: white;
+        font-weight: bold;
+        z-index: 10000;
+        background: ${type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : '#17a2b8'};
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        animation: slideIn 0.3s ease-out;
+    `;
+    messageDiv.textContent = message;
+    document.body.appendChild(messageDiv);
+
+    setTimeout(() => {
+        messageDiv.style.animation = 'slideOut 0.3s ease-in';
+        setTimeout(() => {
+            messageDiv.remove();
+        }, 300);
+    }, 3000);
+}
+
+// Add this CSS for animations
+const style = document.createElement('style');
+style.textContent = `
+    @keyframes slideIn {
+        from { transform: translateX(100%); opacity: 0; }
+        to { transform: translateX(0); opacity: 1; }
+    }
+    @keyframes slideOut {
+        from { transform: translateX(0); opacity: 1; }
+        to { transform: translateX(100%); opacity: 0; }
+    }
+`;
+document.head.appendChild(style);
+
+// ==============================================
+// 🔐 AUTHENTICATION FUNCTIONS (MOVED TO HTML)
+// ==============================================

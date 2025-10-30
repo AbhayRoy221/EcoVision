@@ -1,7 +1,9 @@
-from flask import Blueprint, jsonify, request, render_template_string
+from flask import Blueprint, jsonify, request, render_template_string, session
 from flask_cors import CORS
 from models.eco_bot import EcoBot  
 from flask import current_app, url_for
+from models.user import User, db
+from models.notification_service import notification_service
 from models.forecasting import get_forecast_with_actions
 import os
 from .services import (
@@ -36,7 +38,13 @@ def sandbox_simulation():
 
 @api_blueprint.route('/predict/rainfall/<int:year>', methods=['GET'])
 def predict_rainfall(year):
-    interventions = {"trees": request.args.get('trees', default=0, type=int)}
+    # Get ALL required parameters
+    trees = request.args.get('trees', default=0, type=int)
+    lat = request.args.get('lat', default=18.52, type=float)
+    lon = request.args.get('lon', default=73.85, type=float)
+    
+    interventions = {"trees": trees, "lat": lat, "lon": lon}
+    
     prediction = get_future_prediction(year, interventions)
     if "error" in prediction: 
         return jsonify(prediction), 500
@@ -66,7 +74,7 @@ def future_image():
     if not os.path.exists(image_path):
         return jsonify({"error": "Image not found"}), 404
 
-    image_url = url_for("static_files", filename="future_image.jpeg", _external=True)
+    image_url = url_for("static", filename="future_image.jpeg", _external=True)
     return jsonify({"imageUrl": image_url})
 
 @api_blueprint.route('/now-image', methods=['GET'])
@@ -76,7 +84,7 @@ def now_image():
     if not os.path.exists(image_path):
         return jsonify({"error": "Image not found"}), 404
 
-    image_url = url_for("static_files", filename="now_image.png", _external=True)
+    image_url = url_for("static", filename="now_image.png", _external=True)
     return jsonify({"imageUrl": image_url})
 
 @api_blueprint.route('/recommendations', methods=['GET'])
@@ -114,7 +122,6 @@ def recommendations_api():
         print(f"❌ Error: {e}")
         return jsonify({"error": "Unable to fetch data"}), 500
 
-# FIXED: This route was incorrectly indented inside recommendations_api
 @api_blueprint.route('/eco-bot/chat', methods=['POST', 'GET'])
 def eco_bot_chat():
     print("🟢 EcoBot blueprint route called!")
@@ -161,3 +168,162 @@ def eco_bot_chat():
             "source": "EcoBot",
             "success": False
         }), 500
+
+# FIXED: User authentication routes
+@api_blueprint.route('/signup', methods=['POST'])
+def signup():
+    try:
+        data = request.get_json()
+        username = data.get('username')
+        email = data.get('email')
+        password = data.get('password')
+        
+        # Check if user already exists
+        existing_user = User.query.filter_by(username=username).first()
+        if existing_user:
+            return jsonify({'error': 'Username already exists'}), 400
+            
+        existing_email = User.query.filter_by(email=email).first()
+        if existing_email:
+            return jsonify({'error': 'Email already registered'}), 400
+        
+        # Create new user
+        new_user = User(
+            username=username,
+            email=email,
+            password_hash=password  # In production, hash this!
+        )
+        
+        db.session.add(new_user)
+        db.session.commit()
+        
+        # Set session
+        session['user_id'] = new_user.id
+        
+        return jsonify({
+            'message': 'User created successfully',
+            'user': {
+                'id': new_user.id,
+                'username': new_user.username,
+                'email': new_user.email
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@api_blueprint.route('/login', methods=['POST'])
+def login():
+    try:
+        data = request.get_json()
+        username = data.get('username')
+        password = data.get('password')
+        
+        # Find user
+        user = User.query.filter_by(username=username).first()
+        if not user or user.password_hash != password:  # In production, use proper hashing!
+            return jsonify({'error': 'Invalid credentials'}), 401
+        
+        # Set session
+        session['user_id'] = user.id
+        
+        return jsonify({
+            'message': 'Login successful',
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@api_blueprint.route('/logout', methods=['POST'])
+def logout():
+    session.pop('user_id', None)
+    return jsonify({'message': 'Logout successful'})
+
+@api_blueprint.route('/admin/users')
+def admin_users():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    users = User.query.all()
+    users_data = [{
+        'id': user.id,
+        'username': user.username,
+        'email': user.email,
+        'created_at': user.created_at
+    } for user in users]
+    
+    return jsonify({'users': users_data})
+
+# FIXED: Notification routes - CORRECT ENDPOINT PATHS
+@api_blueprint.route('/user/locations', methods=['GET', 'POST'])
+def manage_user_locations():
+    """Get or add user's monitored locations"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not logged in'}), 401
+    
+    user = User.query.get(session['user_id'])
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    if request.method == 'GET':
+        return jsonify({
+            'locations': user.get_monitored_locations()
+        })
+    
+    elif request.method == 'POST':
+        data = request.json
+        user.add_monitored_location(
+            lat=data['lat'],
+            lon=data['lon'],
+            location_name=data.get('name', 'Selected Area'),
+            bbox=data.get('bbox')
+        )
+        db.session.commit()
+        
+        return jsonify({
+            'message': 'Location added for monitoring',
+            'locations': user.get_monitored_locations()
+        })
+
+@api_blueprint.route('/user/notifications/preferences', methods=['GET', 'PUT'])
+def manage_notification_preferences():
+    """Get or update user notification preferences"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not logged in'}), 401
+    
+    user = User.query.get(session['user_id'])
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    if request.method == 'GET':
+        return jsonify({
+            'preferences': user.get_notification_preferences()
+        })
+    
+    elif request.method == 'PUT':
+        data = request.json
+        current_prefs = user.get_notification_preferences()
+        updated_prefs = {**current_prefs, **data}
+        user.set_notification_preferences(updated_prefs)
+        db.session.commit()
+        
+        return jsonify({
+            'message': 'Preferences updated',
+            'preferences': updated_prefs
+        })
+
+# Background alert checking endpoint
+@api_blueprint.route('/admin/check-alerts', methods=['POST'])
+def check_alerts():
+    """Admin endpoint to trigger alert checks"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+        
+    # In production, this would be called by a scheduler
+    notification_service.check_and_send_alerts()
+    return jsonify({'message': 'Alert check completed'})

@@ -144,15 +144,23 @@ def calculate_sandbox_impact(interventions):
 
 def get_future_prediction(year, interventions):
     try:
-        baseline_prediction = load_model_and_predict(year)
+        # Get location from interventions
+        lat = interventions.get("lat", 18.52)
+        lon = interventions.get("lon", 73.85)
         trees = interventions.get("trees", 0)
+        
+        # FIXED: Now using location data
+        baseline_prediction = load_model_and_predict(year, lat, lon)
+        
+        # Calculate tree impact
         reduction_factor = (trees / 1000) * 0.05
         intervention_prediction = baseline_prediction * (1 - reduction_factor)
         
         return {
             "requested_year": year,
             "baseline_prediction_mm": round(baseline_prediction, 2),
-            "intervention_prediction_mm": round(intervention_prediction, 2)
+            "intervention_prediction_mm": round(intervention_prediction, 2),
+            "location_used": f"Lat: {lat}, Lon: {lon}"
         }
     except Exception as e:
         print(f"Error making prediction: {e}")

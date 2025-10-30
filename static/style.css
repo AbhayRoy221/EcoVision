@@ -419,3 +419,13 @@ h1 {
     border-top: 1px solid #eee;
     padding-top: 20px;
 }
+
+
+/* Auth Gate Styles */
+#auth-gate {
+    transition: opacity 0.5s ease;
+}
+
+#main-app {
+    transition: all 0.3s ease;
+}
