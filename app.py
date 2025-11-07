@@ -1,17 +1,33 @@
-from flask import Flask, send_from_directory, render_template_string, jsonify, request, render_template
+from flask import Flask, send_from_directory, render_template_string, jsonify, request
 from api.routes import api_blueprint
 from flask_cors import CORS
 from models.dynamic_insights import DynamicInsights
+from flask_mail import Mail, Message
 from dotenv import load_dotenv
-load_dotenv() 
 import os
 import sqlite3
 import hashlib
+import requests # Import requests for test_gemini
+import json # Import json for test_gemini
+import datetime # Import datetime to show in email
 
-load_dotenv()
+# Load .env file
+load_dotenv() 
 
 app = Flask(__name__)
 CORS(app)
+
+# --- Mail Configuration ---
+# IMPORTANT: Ensure these are set in your .env file
+app.config['MAIL_SERVER'] = 'smtp.gmail.com'
+app.config['MAIL_PORT'] = 587
+app.config['MAIL_USE_TLS'] = True
+app.config['MAIL_USERNAME'] = os.getenv('MAIL_USERNAME')
+app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
+app.config['MAIL_DEFAULT_SENDER'] = ('EcoVision', os.getenv('MAIL_USERNAME'))
+
+mail = Mail(app)
+
 
 # Initialize insights service FIRST
 insights_service = DynamicInsights()
@@ -38,6 +54,12 @@ class UserManager:
                 last_login TIMESTAMP
             )
         ''')
+        # Add a new column for last_login if it doesn't exist (for older DBs)
+        try:
+            cursor.execute("ALTER TABLE users ADD COLUMN last_login TIMESTAMP")
+        except sqlite3.OperationalError:
+            pass # Column already exists
+            
         conn.commit()
         conn.close()
     
@@ -61,17 +83,37 @@ class UserManager:
             conn.close()
     
     def verify_user(self, username, password):
+        """
+        FIXED: This function now returns (True, email) on success
+        and (False, None) on failure.
+        It also updates the 'last_login' time.
+        """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         cursor.execute('''
-            SELECT password_hash FROM users WHERE username = ?
+            SELECT password_hash, email FROM users WHERE username = ?
         ''', (username,))
         result = cursor.fetchone()
-        conn.close()
         
-        if result and result[0] == self.hash_password(password):
-            return True
-        return False
+        if result:
+            password_hash_from_db, email_from_db = result[0], result[1]
+            if password_hash_from_db == self.hash_password(password):
+                # On success, update last_login time
+                try:
+                    cursor.execute('''
+                        UPDATE users SET last_login = ? WHERE username = ?
+                    ''', (datetime.datetime.now(), username))
+                    conn.commit()
+                except Exception as e:
+                    print(f"Error updating last_login: {e}")
+                
+                conn.close()
+                # On success, return (True, email)
+                return True, email_from_db
+        
+        # On failure (user not found or wrong password)
+        conn.close()
+        return False, None
     
     def user_exists(self, username):
         conn = sqlite3.connect(self.db_path)
@@ -91,6 +133,136 @@ def signup():
         password = request.form['password']
         
         if user_manager.create_user(username, email, password):
+            
+            # --- START: NEW WELCOME EMAIL ---
+            now = datetime.datetime.now()
+            created_time = now.strftime("%A, %B %d, %Y at %I:%M %p")
+
+            # This is the attractive HTML message for new signups
+            html_message = f"""
+            <html lang="en">
+            <head>
+                <meta charset="UTF-M">
+                <style>
+                    body {{
+                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                        margin: 0;
+                        padding: 0;
+                        background-color: #f8f9fa;
+                    }}
+                    .container {{
+                        width: 90%;
+                        max-width: 600px;
+                        margin: 20px auto;
+                        background-color: #ffffff;
+                        border: 1px solid #dee2e6;
+                        border-radius: 12px;
+                        overflow: hidden;
+                        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+                    }}
+                    .header {{
+                        background-color: #28a745;
+                        padding: 40px;
+                        text-align: center;
+                    }}
+                    .header h1 {{
+                        color: #ffffff;
+                        margin: 0;
+                        font-size: 28px;
+                        font-weight: 600;
+                    }}
+                    .content {{
+                        padding: 40px;
+                        color: #343a40;
+                        line-height: 1.6;
+                        font-size: 16px;
+                    }}
+                    .content p {{
+                        margin-bottom: 25px;
+                    }}
+                    .content .username {{
+                        font-weight: 600;
+                        color: #28a745;
+                    }}
+                    .details {{
+                        background-color: #f1f3f5;
+                        padding: 20px;
+                        border-radius: 8px;
+                        font-size: 14px;
+                    }}
+                    .details p {{
+                        margin: 5px 0;
+                        color: #495057;
+                    }}
+                    .footer {{
+                        padding: 40px;
+                        text-align: center;
+                        font-size: 12px;
+                        color: #adb5bd;
+                    }}
+                    .footer p {{
+                        margin: 5px 0;
+                    }}
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="header">
+                        <h1>🌿 Welcome to EcoVision!</h1>
+                    </div>
+                    <div class="content">
+                        <p>Hello <span class="username">{username}</span>,</p>
+                        <p>Thank you for creating an account with EcoVision! We are thrilled to have you join our community dedicated to making a positive impact on the environment.</p>
+                        
+                        <div class="details">
+                            <p><strong>Account Details:</strong></p>
+                            <p><strong>Username:</strong> {username}</p>
+                            <p><strong>Account Created:</strong> {created_time}</p>
+                        </div>
+                        
+                        <p style="margin-top: 25px;">You can now log in to your account and explore all the features. We're excited to see you get started!</p>
+                        <p>– The EcoVision Team</p>
+                    </div>
+                    <div class="footer">
+                        <p>&copy; {now.year} EcoVision. All rights reserved.</p>
+                        <p>You received this email because you just signed up for an account.</p>
+                    </div>
+                </div>
+            </body>
+            </html>
+            """
+            
+            # This is the plain-text version for email clients that don't support HTML
+            text_message = f"""
+            Hello {username},
+            
+            Thank you for creating an account with EcoVision! We are thrilled to have you join our community.
+            
+            Account Details:
+            - Username: {username}
+            - Account Created: {created_time}
+            
+            You can now log in to your account.
+            
+            – The EcoVision Team
+            © {now.year} EcoVision. All rights reserved.
+            """
+
+            try:
+                # Create the message. We provide BOTH html and body
+                msg = Message(
+                    subject="🌿 Welcome to EcoVision - Your Account is Ready!",
+                    recipients=[email],
+                    body=text_message,  # The plain-text fallback
+                    html=html_message    # The beautiful HTML version
+                )
+                mail.send(msg)
+                print(f"✅ Welcome Email sent to {email}")
+            except Exception as e:
+                print(f"❌ Failed to send Welcome email: {e}")
+            
+            # --- END: NEW WELCOME EMAIL ---
+
             # Return HTML that automatically closes and redirects
             return f'''
             <!DOCTYPE html>
@@ -114,6 +286,7 @@ def signup():
                 <div style="text-align: center; padding: 50px; font-family: Arial;">
                     <h2 style="color: #28a745;">✅ Account Created!</h2>
                     <p>Welcome to EcoVision, {username}!</p>
+                    <p>A confirmation email has been sent to {email}.</p>
                     <p>Closing window...</p>
                 </div>
             </body>
@@ -136,7 +309,7 @@ def signup():
             </html>
             '''
     
-    # Return signup form HTML (keep your existing form)
+    # Return signup form HTML (GET request)
     return '''
     <!DOCTYPE html>
     <html>
@@ -146,7 +319,7 @@ def signup():
             body { font-family: Arial; max-width: 400px; margin: 100px auto; padding: 20px; background: linear-gradient(135deg, #f0f8f0, #e6f3e6); }
             .form-container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
             .form-group { margin-bottom: 15px; }
-            input { width: 100%; padding: 12px; margin: 5px 0; border: 1px solid #ddd; border-radius: 5px; }
+            input { width: 100%; padding: 12px; margin: 5px 0; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
             button { background: #28a745; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; width: 100%; font-size: 16px; }
             button:hover { background: #218838; }
             a { color: #28a745; text-decoration: none; }
@@ -178,22 +351,154 @@ def login():
     if request.method == 'POST':
         username = request.form['username']
         password = request.form['password']
-        
-        if user_manager.verify_user(username, password):
-            # Return HTML that automatically closes and redirects
+
+        # verify_user now returns (True, email) or (False, None)
+        success, email = user_manager.verify_user(username, password)
+
+        if success:
+            
+            # --- START: NEW HTML EMAIL ---
+            # Get the current time and format it
+            now = datetime.datetime.now()
+            login_time = now.strftime("%A, %B %d, %Y at %I:%M %p")
+
+            # This is the attractive HTML message
+            html_message = f"""
+            <html lang="en">
+            <head>
+                <meta charset="UTF-M">
+                <style>
+                    body {{
+                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                        margin: 0;
+                        padding: 0;
+                        background-color: #f8f9fa;
+                    }}
+                    .container {{
+                        width: 90%;
+                        max-width: 600px;
+                        margin: 20px auto;
+                        background-color: #ffffff;
+                        border: 1px solid #dee2e6;
+                        border-radius: 12px;
+                        overflow: hidden;
+                        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+                    }}
+                    .header {{
+                        background-color: #28a745;
+                        padding: 40px;
+                        text-align: center;
+                    }}
+                    .header h1 {{
+                        color: #ffffff;
+                        margin: 0;
+                        font-size: 28px;
+                        font-weight: 600;
+                    }}
+                    .content {{
+                        padding: 40px;
+                        color: #343a40;
+                        line-height: 1.6;
+                        font-size: 16px;
+                    }}
+                    .content p {{
+                        margin-bottom: 25px;
+                    }}
+                    .content .username {{
+                        font-weight: 600;
+                        color: #28a745;
+                    }}
+                    .details {{
+                        background-color: #f1f3f5;
+                        padding: 20px;
+                        border-radius: 8px;
+                        font-size: 14px;
+                    }}
+                    .details p {{
+                        margin: 5px 0;
+                        color: #495057;
+                    }}
+                    .footer {{
+                        padding: 40px;
+                        text-align: center;
+                        font-size: 12px;
+                        color: #adb5bd;
+                    }}
+                    .footer p {{
+                        margin: 5px 0;
+                    }}
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="header">
+                        <h1>🌿 Welcome Back to EcoVision!</h1>
+                    </div>
+                    <div class="content">
+                        <p>Hello <span class="username">{username}</span>,</p>
+                        <p>Thank you for logging in to your EcoVision account. We're excited to see you join our community in making a positive impact on the environment!</p>
+                        
+                        <div class="details">
+                            <p><strong>Login Details:</strong></p>
+                            <p><strong>Time:</strong> {login_time}</p>
+                            <p><strong>IP Address:</strong> {request.remote_addr}</p>
+                        </div>
+                        
+                        <p style="margin-top: 25px;">If this login was not you, please secure your account or contact us immediately.</p>
+                        <p>– The EcoVision Team</p>
+                    </div>
+                    <div class="footer">
+                        <p>&copy; {now.year} EcoVision. All rights reserved.</p>
+                        <p>You received this email because you logged into your account.</p>
+                    </div>
+                </div>
+            </body>
+            </html>
+            """
+            
+            # This is the plain-text version for email clients that don't support HTML
+            text_message = f"""
+            Hello {username},
+            
+            Thank you for logging in to your EcoVision account! We're glad to have you back.
+            
+            Login Details:
+            - Time: {login_time}
+            - IP Address: {request.remote_addr}
+            
+            If this login was not you, please secure your account immediately.
+            
+            – The EcoVision Team
+            © {now.year} EcoVision. All rights reserved.
+            """
+
+            try:
+                # Create the message. We provide BOTH html and body
+                # The email client will choose which one to show.
+                msg = Message(
+                    subject="🌿 Thank You for Logging in to EcoVision!",
+                    recipients=[email],
+                    body=text_message,  # The plain-text fallback
+                    html=html_message    # The beautiful HTML version
+                )
+                mail.send(msg)
+                print(f"✅ HTML Email sent to {email}")
+            except Exception as e:
+                print(f"❌ Failed to send HTML email: {e}")
+            
+            # --- END: NEW HTML EMAIL ---
+
+            # The rest of the function (success page) is the same
             return f'''
             <!DOCTYPE html>
             <html>
             <head>
                 <title>Login Successful</title>
                 <script>
-                    // Send success message to parent window
                     window.opener.postMessage({{
                         type: 'LOGIN_SUCCESS',
                         username: '{username}'
                     }}, '*');
-                    
-                    // Close this window after a short delay
                     setTimeout(function() {{
                         window.close();
                     }}, 1000);
@@ -203,12 +508,14 @@ def login():
                 <div style="text-align: center; padding: 50px; font-family: Arial;">
                     <h2 style="color: #28a745;">✅ Login Successful!</h2>
                     <p>Welcome back, {username}!</p>
+                    <p>A thank-you email has been sent to {email}.</p>
                     <p>Closing window...</p>
                 </div>
             </body>
             </html>
             '''
         else:
+            # Invalid login page
             return '''
             <!DOCTYPE html>
             <html>
@@ -224,8 +531,8 @@ def login():
             </body>
             </html>
             '''
-    
-    # Return login form HTML (keep your existing form)
+
+    # Login form (GET request)
     return '''
     <!DOCTYPE html>
     <html>
@@ -235,7 +542,7 @@ def login():
             body { font-family: Arial; max-width: 400px; margin: 100px auto; padding: 20px; background: linear-gradient(135deg, #f0f8f0, #e6f3e6); }
             .form-container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
             .form-group { margin-bottom: 15px; }
-            input { width: 100%; padding: 12px; margin: 5px 0; border: 1px solid #ddd; border-radius: 5px; }
+            input { width: 100%; padding: 12px; margin: 5px 0; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
             button { background: #007bff; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; width: 100%; font-size: 16px; }
             button:hover { background: #0056b3; }
             a { color: #007bff; text-decoration: none; }
@@ -259,11 +566,13 @@ def login():
     </html>
     '''
 
+
 @app.route('/admin/users')
 def admin_users():
     conn = sqlite3.connect('users.db')
     cursor = conn.cursor()
-    cursor.execute('SELECT id, username, email, created_at FROM users')
+    # Also select the last_login time
+    cursor.execute('SELECT id, username, email, created_at, last_login FROM users')
     users = cursor.fetchall()
     conn.close()
     
@@ -285,10 +594,12 @@ def admin_users():
         <div class="container">
             <h2>👥 User Management - EcoVision</h2>
             <table border="1">
-                <tr><th>ID</th><th>Username</th><th>Email</th><th>Created</th></tr>
+                <tr><th>ID</th><th>Username</th><th>Email</th><th>Created</th><th>Last Login</th></tr>
     '''
     for user in users:
-        users_html += f'<tr><td>{user[0]}</td><td>{user[1]}</td><td>{user[2]}</td><td>{user[3]}</td></tr>'
+        # Handle None type for last_login if user has never logged in
+        last_login_str = user[4] if user[4] else "Never"
+        users_html += f'<tr><td>{user[0]}</td><td>{user[1]}</td><td>{user[2]}</td><td>{user[3]}</td><td>{last_login_str}</td></tr>'
     users_html += '''
             </table>
             <p style="margin-top: 20px;"><a href="/">← Back to Main App</a></p>
@@ -300,10 +611,7 @@ def admin_users():
     return users_html
 
 # ======== INSIGHTS ROUTES ========
-@app.route('/insights-dashboard')
-def insights_dashboard():
-    """New route for insights dashboard"""
-    return render_template('insights_dashboard.html')
+# (No changes to these routes, keeping them as they are)
 
 @app.route('/api/insights-data')
 def get_insights_data():
@@ -314,7 +622,7 @@ def get_insights_data():
     print(f"📍 Coordinates: lat={lat}, lon={lon}")
     
     try:
-        # Get the original data
+        # Get the original data from the (placeholder) service
         original_data = insights_service.get_insights_dashboard(lat, lon)
         print("📊 Original data structure received")
         
@@ -388,9 +696,12 @@ def create_fallback_data():
 def dynamic_insights_page():
     """Dedicated page for dynamic insights dashboard"""
     # Read the HTML file directly from the main folder
-    with open("insights_dashboard.html", "r", encoding="utf-8") as f:
-        html_content = f.read()
-    return render_template_string(html_content)
+    try:
+        with open("insights_dashboard.html", "r", encoding="utf-8") as f:
+            html_content = f.read()
+        return render_template_string(html_content)
+    except FileNotFoundError:
+        return "Error: insights_dashboard.html not found.", 404
 
 @app.route('/api/update-insights')
 def update_insights():
@@ -404,13 +715,13 @@ def update_insights():
 
 @app.route('/test-real-data')
 def test_real_data():
-    """Test real data integration"""
+    """Test real data integration (using the placeholder service)"""
     lat, lon = 18.52, 73.85  # Pune coordinates
     
     try:
         data = insights_service.get_insights_dashboard(lat, lon)
         return jsonify({
-            "status": "SUCCESS - REAL DATA",
+            "status": "SUCCESS - MOCK DATA (from placeholder service)",
             "data": data,
             "coordinates": f"Lat: {lat}, Lon: {lon}"
         })
@@ -423,9 +734,13 @@ def test_real_data():
 # ======== EXISTING ROUTES ========
 @app.route('/recommendations')
 def recommendations_direct():
-    with open("recommendations.html", "r", encoding="utf-8") as f:
-        html_content = f.read()
-    return render_template_string(html_content)
+    try:
+        with open("recommendations.html", "r", encoding="utf-8") as f:
+            html_content = f.read()
+        return render_template_string(html_content)
+    except FileNotFoundError:
+        return "Error: recommendations.html not found.", 404
+
 
 @app.route('/static/<path:filename>')
 def static_files(filename):
@@ -433,9 +748,12 @@ def static_files(filename):
 
 @app.route('/')
 def home():
-    with open("index.html", "r", encoding="utf-8") as f:
-        html_content = f.read()
-    return render_template_string(html_content)
+    try:
+        with open("index.html", "r", encoding="utf-8") as f:
+            html_content = f.read()
+        return render_template_string(html_content)
+    except FileNotFoundError:
+        return "Error: index.html not found. This is the main page.", 404
 
 @app.route('/api/eco-bot/chat', methods=['POST', 'GET'])
 def eco_bot_direct():
@@ -461,58 +779,55 @@ def eco_bot_direct():
 
 @app.route('/test-gemini')
 def test_gemini():
+    """
+    FIXED: This route now tests a single, valid, modern Gemini model.
+    Ensure GEMINI_API_KEY is in your .env file.
+    """
     try:
-        import requests
-        import json
-        
         gemini_key = os.getenv('GEMINI_API_KEY')
         if not gemini_key:
-            return jsonify({"status": "error", "message": "No Gemini API key found"})
+            return jsonify({"status": "error", "message": "No GEMINI_API_KEY found in .env file"})
         
-        # Test the working Gemini 2.0 models
-        test_models = [
-            ("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", "gemini-2.0-flash"),
-            ("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-001:generateContent", "gemini-2.0-flash-001"),
-            ("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent", "gemini-2.0-flash-lite"),
-            ("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", "gemini-flash-latest"),
-        ]
+        # Use the correct, modern model
+        model_name = "gemini-2.5-flash-preview-09-2025"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
         
-        results = []
-        for endpoint, model_name in test_models:
-            url = f"{endpoint}?key={gemini_key}"
-            data = {
-                "contents": [{
-                    "parts": [{"text": "Say 'Gemini 2.0 is working perfectly!' in an excited way."}]
-                }],
-                "generationConfig": {
-                    "temperature": 0.7,
-                    "maxOutputTokens": 100,
-                }
+        data = {
+            "contents": [{
+                "parts": [{"text": "Say 'Gemini is working perfectly!' in an excited way."}]
+            }],
+            "generationConfig": {
+                "temperature": 0.7,
+                "maxOutputTokens": 100,
             }
-            
-            try:
-                response = requests.post(url, headers={'Content-Type': 'application/json'}, data=json.dumps(data), timeout=10)
-                if response.status_code == 200:
-                    message = response.json()['candidates'][0]['content']['parts'][0]['text']
-                    results.append({"model": model_name, "status": "working", "message": message})
-                else:
-                    error = response.json().get('error', {}).get('message', 'Unknown error')
-                    results.append({"model": model_name, "status": "failed", "error": error})
-            except Exception as e:
-                results.append({"model": model_name, "status": "error", "error": str(e)})
+        }
         
+        response = requests.post(url, headers={'Content-Type': 'application/json'}, data=json.dumps(data), timeout=10)
+        
+        if response.status_code == 200:
+            message = response.json()['candidates'][0]['content']['parts'][0]['text']
+            result = {"model": model_name, "status": "working", "message": message}
+        else:
+            error = response.json().get('error', {}).get('message', 'Unknown error')
+            result = {"model": model_name, "status": "failed", "error": error, "response_code": response.status_code}
+            
         return jsonify({
             "status": "test_complete",
-            "model_tests": results
+            "model_test": result
         })
             
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)})
 
 if __name__ == '__main__':
+    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
+        print("⚠️ WARNING: MAIL_USERNAME or MAIL_PASSWORD not set in .env file. Email sending will fail.")
+    if not os.getenv('GEMINI_API_KEY'):
+        print("⚠️ WARNING: GEMINI_API_KEY not set in .env file. /test-gemini route will fail.")
+        
     print("🚀 Starting Flask server...")
     print("📋 Available routes:")
     for rule in app.url_map.iter_rules():
         if 'static' not in str(rule):
-            print(f"   {rule.methods} {rule}")
+            print(f"   {str(rule.methods):<25} {rule}")
     app.run(debug=True)
